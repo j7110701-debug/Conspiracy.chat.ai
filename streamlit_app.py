@@ -273,8 +273,12 @@ def main():
                     st.error(f"Error while getting model response: {e}")
                     append_history("assistant", f"[Error] {e}")
 
-                # clear the input box
-                st.session_state.user_input_area = ""
+                # clear the input box; some Streamlit versions raise when assigning to session_state for widget keys,
+                # so guard and fallback to a rerun which also clears the text area.
+                try:
+                    st.session_state["user_input_area"] = ""
+                except Exception:
+                    st.experimental_rerun()
 
     with col_right:
         st.markdown("## Controls")
