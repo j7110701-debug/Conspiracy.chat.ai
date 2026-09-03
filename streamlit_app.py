@@ -185,6 +185,30 @@ def clear_history() -> None:
 
 
 # -----------------------
+# Utilities
+# -----------------------
+
+def safe_rerun() -> None:
+    """Call Streamlit rerun safely across versions; fallback to st.stop() if rerun isn't available or fails."""
+    try:
+        if hasattr(st, "experimental_rerun"):
+            try:
+                st.experimental_rerun()
+                return
+            except Exception:
+                # fallthrough to stop
+                pass
+        # final fallback
+        try:
+            st.stop()
+        except Exception:
+            # nothing else we can do
+            return
+    except Exception:
+        return
+
+
+# -----------------------
 # UI
 # -----------------------
 def main():
@@ -208,7 +232,7 @@ def main():
     with col_action:
         if st.sidebar.button("Refresh prompts"):
             available = list_prompts()
-            st.experimental_rerun()
+            safe_rerun()
 
     st.sidebar.markdown("### Available prompts")
     for name in available:
@@ -216,7 +240,7 @@ def main():
             system_prompt = load_prompt(name)
             # update the text area (can't directly set return value), so rerun with new default
             st.session_state["__temp_load_prompt_name__"] = name
-            st.experimental_rerun()
+            safe_rerun()
 
     # OpenAI API key input (optional)
     st.sidebar.markdown("---")
@@ -252,7 +276,7 @@ def main():
 
         if clear:
             clear_history()
-            st.experimental_rerun()
+            safe_rerun()
 
         if send:
             if not user_input or not user_input.strip():
@@ -274,11 +298,12 @@ def main():
                     append_history("assistant", f"[Error] {e}")
 
                 # clear the input box; some Streamlit versions raise when assigning to session_state for widget keys,
-                # so guard and fallback to a rerun which also clears the text area.
+                # so guard and fallback to a safe rerun/stop which also clears the text area.
                 try:
                     st.session_state["user_input_area"] = ""
                 except Exception:
-                    st.experimental_rerun()
+                    # try a safe rerun/stop
+                    safe_rerun()
 
     with col_right:
         st.markdown("## Controls")
