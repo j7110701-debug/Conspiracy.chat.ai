@@ -242,10 +242,16 @@ def main():
             st.session_state["__temp_load_prompt_name__"] = name
             safe_rerun()
 
-    # OpenAI API key input (optional)
+    # OpenAI API key input (optional) - prefer env / secrets, fall back to sidebar entry
     st.sidebar.markdown("---")
     st.sidebar.markdown("#### Optional: OpenAI API key")
-    openai_api_key = st.sidebar.text_input("OpenAI API key", type="password")
+    env_key = os.environ.get("OPENAI_API_KEY")
+    secret_key = None
+    try:
+        secret_key = st.secrets.get("openai", {}).get("api_key") if hasattr(st, "secrets") else None
+    except Exception:
+        secret_key = None
+    openai_api_key = env_key or secret_key or st.sidebar.text_input("OpenAI API key", type="password")
     st.sidebar.markdown("Provide an API key to use OpenAI streaming. If left empty, the app will try Ollama first then fallback.")
 
     # Allow custom model string
@@ -266,19 +272,18 @@ def main():
             else:
                 st.markdown(f"**Assistant:** {content}")
 
-        user_input = st.text_area("Your question", height=150, key="user_input_area")
+        # Use a form to avoid widget-backed session_state writes and reruns
+        with st.form(key="chat_form"):
+            user_input = st.text_area("Your question", height=150, key="form_user_input")
+            submitted = st.form_submit_button("Send")
 
-        send_col, clear_col = st.columns([1, 1])
-        with send_col:
-            send = st.button("Send")
-        with clear_col:
-            clear = st.button("Clear chat")
-
+        # Clear outside the form to avoid double-submit behavior
+        clear = st.button("Clear chat")
         if clear:
             clear_history()
             safe_rerun()
 
-        if send:
+        if submitted:
             if not user_input or not user_input.strip():
                 st.warning("Please enter a question before sending.")
             else:
@@ -297,13 +302,7 @@ def main():
                     st.error(f"Error while getting model response: {e}")
                     append_history("assistant", f"[Error] {e}")
 
-                # clear the input box; some Streamlit versions raise when assigning to session_state for widget keys,
-                # so guard and fallback to a safe rerun/stop which also clears the text area.
-                try:
-                    st.session_state["user_input_area"] = ""
-                except Exception:
-                    # try a safe rerun/stop
-                    safe_rerun()
+                # We avoid assigning to widget-backed session_state keys; rely on form submission's rerun behavior.
 
     with col_right:
         st.markdown("## Controls")
